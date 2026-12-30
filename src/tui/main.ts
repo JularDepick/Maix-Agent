@@ -95,6 +95,8 @@ function createUnconfiguredBackend(): BackendAPI {
     getModeManager: () => modeManager,
     getId: () => 'unconfigured',
     getMemory: () => memory,
+    setToolApprovalHandler: () => {},
+    approveTool: async () => {},
   };
 }
 

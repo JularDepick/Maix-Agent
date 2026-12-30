@@ -158,6 +158,13 @@ export class WsAdapter implements BackendAPI {
     return 'ws-backend';
   }
 
+  setToolApprovalHandler(): void {}
+
+  async approveTool(requestId: string, approved: boolean): Promise<void> {
+    await this.connect();
+    this.ws!.send(JSON.stringify({ type: 'approve', requestId, approved }));
+  }
+
   getMemory(): MemoryAPI {
     return {
       saveSession: async (session: Session) => {

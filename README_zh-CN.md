@@ -31,7 +31,8 @@ src/
 │   ├── agent/            核心层：Agent 主循环、会话管理、记忆存储、上下文压缩、模式系统、任务队列、多Agent协作
 │   ├── tools/            核心层：工具系统（文件、命令、搜索、审批机制）
 │   ├── mcp/              核心层：MCP 协议客户端
-│   └── monitor/          核心层：WebSocket 监控服务
+│   ├── monitor/          核心层：WebSocket 监控服务
+│   └── server.ts         Backend 独立运行入口（HTTP API + WebSocket）
 ├── tui/                  前端 TUI
 │   ├── app.ts            TUI 主应用
 │   ├── terminal.ts       终端扩展（颜色）
@@ -131,7 +132,6 @@ pnpm esbuild
 | 终端 UI | terminal-kit |
 | 数据库 | sql.js (SQLite WASM) |
 | LLM SDK | openai, @anthropic-ai/sdk |
-| Markdown 渲染 | marked, highlight.js |
 | WebSocket | ws |
 | 包管理 | pnpm |
 | 构建工具 | Bun (交叉编译), esbuild (打包) |
@@ -147,7 +147,8 @@ Maix-Agent/
 │   │   ├── agent/          #     Agent 核心
 │   │   ├── tools/          #     工具系统
 │   │   ├── mcp/            #     MCP 协议
-│   │   └── monitor/        #     监控服务
+│   │   ├── monitor/        #     监控服务
+│   │   └── server.ts       #     Backend 独立运行入口（HTTP API + WebSocket）
 │   └── tui/                #   前端 TUI
 │       ├── app.ts          #     TUI 主应用
 │       ├── terminal.ts     #     终端扩展（颜色）

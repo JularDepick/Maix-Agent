@@ -4,13 +4,36 @@ import { BaseTool } from './base.js';
 import { ToolDefinition, ToolContext } from '../core/types.js';
 import { ToolError } from '../core/errors.js';
 
-function safePath(workingDir: string, filePath: string): string {
+async function safePath(workingDir: string, filePath: string): Promise<string> {
   const resolved = path.resolve(workingDir, filePath);
   const normalizedWorking = path.resolve(workingDir);
   if (!resolved.startsWith(normalizedWorking + path.sep) && resolved !== normalizedWorking) {
     throw new ToolError(`Path traversal blocked: ${filePath}`);
   }
-  return resolved;
+
+  let current = resolved;
+  const suffix: string[] = [];
+  while (!(await fsExists(current)) && path.dirname(current) !== current) {
+    suffix.unshift(path.basename(current));
+    current = path.dirname(current);
+  }
+
+  const realBase = await fs.realpath(current);
+  const realResolved = path.join(realBase, ...suffix);
+  const realWorking = await fs.realpath(normalizedWorking);
+  if (!realResolved.startsWith(realWorking + path.sep) && realResolved !== realWorking) {
+    throw new ToolError(`Path escapes working directory via symlink: ${filePath}`);
+  }
+  return realResolved;
+}
+
+async function fsExists(p: string): Promise<boolean> {
+  try {
+    await fs.access(p);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export class ReadFileTool extends BaseTool {
@@ -31,7 +54,7 @@ export class ReadFileTool extends BaseTool {
 
   async execute(args: Record<string, unknown>, context: ToolContext): Promise<string> {
     const filePath = args.path as string;
-    const absolutePath = safePath(context.workingDir, filePath);
+    const absolutePath = await safePath(context.workingDir, filePath);
 
     try {
       const content = await fs.readFile(absolutePath, 'utf-8');
@@ -62,7 +85,7 @@ export class WriteFileTool extends BaseTool {
   async execute(args: Record<string, unknown>, context: ToolContext): Promise<string> {
     const filePath = args.path as string;
     const content = args.content as string;
-    const absolutePath = safePath(context.workingDir, filePath);
+    const absolutePath = await safePath(context.workingDir, filePath);
 
     try {
       const dir = path.dirname(absolutePath);
@@ -93,7 +116,7 @@ export class ListFilesTool extends BaseTool {
 
   async execute(args: Record<string, unknown>, context: ToolContext): Promise<string> {
     const dirPath = args.path as string;
-    const absolutePath = safePath(context.workingDir, dirPath);
+    const absolutePath = await safePath(context.workingDir, dirPath);
 
     try {
       const entries = await fs.readdir(absolutePath, { withFileTypes: true });
@@ -131,7 +154,7 @@ export class EditFileTool extends BaseTool {
     const filePath = args.path as string;
     const oldText = args.old_text as string;
     const newText = args.new_text as string;
-    const absolutePath = safePath(context.workingDir, filePath);
+    const absolutePath = await safePath(context.workingDir, filePath);
 
     try {
       let content = await fs.readFile(absolutePath, 'utf-8');

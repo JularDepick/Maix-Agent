@@ -68,6 +68,7 @@ export interface AgentEvent {
   mode?: string;
   plan?: PlanStep[];
   stepIndex?: number;
+  requestId?: string;
 }
 
 export interface PlanStep {

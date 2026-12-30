@@ -8,8 +8,6 @@ import { Message, AgentEvent, ToolCall, ToolResult, TokenUsage } from '../core/t
 import { logger } from '../core/logger.js';
 import { ToolRegistry } from '../tools/registry.js';
 
-const MAX_TOOL_ROUNDS = 16;
-
 export interface AgentConfig {
   provider: BaseProvider;
   memory: MemoryStore;
@@ -122,20 +120,28 @@ Always be helpful, concise, and accurate. When working with files, use the provi
         }
 
         if (currentToolCalls.length > 0) {
-          for (const toolCall of currentToolCalls) {
-            /* 向 TUI 发送工具调用审批请求 */
-            yield {
-              type: 'tool_approval',
-              toolCall,
-              approved: false,
-            };
+          let executedAny = false;
 
-            /* 检查工具是否已自动批准 */
-            const autoApproved = this.tools.isAutoApproved(toolCall.name);
+          for (const toolCall of currentToolCalls) {
+            /* 判断是否自动批准:工具白名单或模式级自动批准 */
+            const autoApproved = this.tools.isAutoApproved(toolCall.name) || this.modeManager.isAutoApprove();
+
+            let approved = autoApproved;
+            let requestId = '';
 
             if (!autoApproved) {
-              /* 等待用户决策，由 TUI 通过 generator.next() 传入 */
-              /* 这里默认拒绝，实际审批由 TUI 的 requestToolApproval 处理 */
+              /* 请求用户审批,由调用方通过 generator.next(decision) 传入决策 */
+              requestId = uuidv4();
+              const decision: AgentEvent | undefined = yield {
+                type: 'tool_approval',
+                toolCall,
+                approved: false,
+                requestId,
+              };
+              approved = decision?.type === 'tool_approval' && decision.approved === true;
+            }
+
+            if (!approved) {
               const toolResult: ToolResult = {
                 toolCallId: toolCall.id,
                 result: '',
@@ -146,7 +152,8 @@ Always be helpful, concise, and accurate. When working with files, use the provi
               continue;
             }
 
-            /* 自动批准，继续执行 */
+            /* 通过审批,执行工具 */
+            executedAny = true;
             yield { type: 'tool_call', toolCall };
 
             try {
@@ -154,7 +161,7 @@ Always be helpful, concise, and accurate. When working with files, use the provi
               const result = await this.tools.execute(toolCall.name, toolCall.arguments, {
                 workingDir: this.workingDir,
                 sessionId: this.sessions.getCurrentSession()?.id || '',
-              });
+              }, { skipApproval: true });
               const duration = Date.now() - startTime;
 
               const toolResult: ToolResult = {
@@ -175,6 +182,11 @@ Always be helpful, concise, and accurate. When working with files, use the provi
               this.sessions.addMessage('tool', `Error: ${(error as Error).message}`, { toolResult });
               yield { type: 'tool_result', toolResult };
             }
+          }
+
+          if (!executedAny) {
+            /* 全部工具被拒绝,终止本轮,避免模型反复请求同一批工具 */
+            break;
           }
 
           contextMessages = this.buildContext();

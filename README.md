@@ -31,7 +31,8 @@ src/
 │   ├── agent/              Core Layer: Agent main loop, session management, memory store, context compaction, mode system, task queue, multi-agent collaboration
 │   ├── tools/              Core Layer: tool system (file ops, commands, search, approval mechanism)
 │   ├── mcp/                Core Layer: MCP protocol client
-│   └── monitor/            Core Layer: WebSocket monitoring service
+│   ├── monitor/            Core Layer: WebSocket monitoring service
+│   └── server.ts           Backend standalone entry (HTTP API + WebSocket)
 ├── tui/                    Frontend TUI
 │   ├── app.ts              TUI main application
 │   ├── terminal.ts         Terminal extensions (colors)
@@ -131,7 +132,6 @@ Build output is in `build/` directory. For distribution, include the executable 
 | Terminal UI | terminal-kit |
 | Database | sql.js (SQLite WASM) |
 | LLM SDK | openai, @anthropic-ai/sdk |
-| Markdown Rendering | marked, highlight.js |
 | WebSocket | ws |
 | Package Manager | pnpm |
 | Build Tool | Bun (cross-compilation), esbuild (bundling) |
@@ -147,7 +147,8 @@ Maix-Agent/
 │   │   ├── agent/          #     Agent core
 │   │   ├── tools/          #     Tool system
 │   │   ├── mcp/            #     MCP protocol
-│   │   └── monitor/        #     Monitoring service
+│   │   ├── monitor/        #     Monitoring service
+│   │   └── server.ts       #     Backend standalone entry (HTTP API + WebSocket)
 │   └── tui/                #   Frontend TUI
 │       ├── app.ts          #     TUI main application
 │       ├── terminal.ts     #     Terminal extensions (colors)

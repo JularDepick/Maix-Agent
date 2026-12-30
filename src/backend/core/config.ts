@@ -29,11 +29,26 @@ const CONFIG_PRIORITY = [
 ];
 
 function loadEnvFiles(): void {
+  const systemEnvSnapshot = new Map<string, string>();
+  for (const [key, value] of Object.entries(process.env)) {
+    if (value !== undefined) systemEnvSnapshot.set(key, value);
+  }
+
   for (const source of CONFIG_PRIORITY) {
     if (fs.existsSync(source.path)) {
       dotenvConfig({ path: source.path, override: true });
       logger.debug(`Loaded config from ${source.name}: ${source.path}`);
     }
+
+    if (source.name === 'project') {
+      restoreSystemEnv(systemEnvSnapshot);
+    }
+  }
+}
+
+function restoreSystemEnv(snapshot: Map<string, string>): void {
+  for (const [key, value] of snapshot) {
+    if (value !== undefined) process.env[key] = value;
   }
 }
 

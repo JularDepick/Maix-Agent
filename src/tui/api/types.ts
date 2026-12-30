@@ -45,9 +45,14 @@ export interface AgentEvent {
   error?: string;
   approved?: boolean;
   mode?: string;
+  requestId?: string;
 }
 
 export type AgentMode = 'plan' | 'agent' | 'yolo';
+
+export interface ToolApprovalHandler {
+  (toolCall: ToolCall): Promise<boolean>;
+}
 
 export interface BackendAPI {
   run(input: string): AsyncGenerator<AgentEvent, void, unknown>;
@@ -57,6 +62,8 @@ export interface BackendAPI {
   getModeManager(): ModeManagerAPI;
   getId(): string;
   getMemory(): MemoryAPI;
+  setToolApprovalHandler(handler: ToolApprovalHandler): void;
+  approveTool(requestId: string, approved: boolean): Promise<void>;
 }
 
 export interface SessionManagerAPI {

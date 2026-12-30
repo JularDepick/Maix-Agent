@@ -64,13 +64,18 @@ export class ToolRegistry {
     return this.list();
   }
 
-  async execute(name: string, args: Record<string, unknown>, context: ToolContext): Promise<string> {
+  async execute(
+    name: string,
+    args: Record<string, unknown>,
+    context: ToolContext,
+    options?: { skipApproval?: boolean }
+  ): Promise<string> {
     const tool = this.tools.get(name);
     if (!tool) {
       throw new ToolError(`Tool not found: ${name}`);
     }
 
-    if (!this.autoApprovedTools.has(name)) {
+    if (!options?.skipApproval && !this.autoApprovedTools.has(name)) {
       if (this.approvalHandler) {
         const approved = await this.approvalHandler.requestApproval(name, args);
         if (!approved) {

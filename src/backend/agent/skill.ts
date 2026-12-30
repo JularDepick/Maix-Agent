@@ -79,8 +79,13 @@ class SkillTool extends BaseTool {
       const scriptContent = await fs.readFile(scriptPath, 'utf-8');
 
       const vm = await import('vm');
-      const sandbox = { args, context, console };
+      const sandbox = {
+        args,
+        context: { workingDir: context.workingDir, sessionId: context.sessionId },
+        console,
+      };
       vm.createContext(sandbox);
+      logger.warn('Executing skill script in VM sandbox; skill scripts must be treated as trusted code');
       const result = vm.runInContext(scriptContent, sandbox, { timeout: 30000 });
       return String(result);
     }
@@ -130,6 +135,9 @@ export class SkillLoader {
       if (!trimmed || trimmed.startsWith('#')) continue;
 
       if (trimmed.startsWith('[') && trimmed.endsWith(']')) {
+        if (currentTool && currentTool.name) {
+          manifest.tools.push(currentTool as SkillToolDef);
+        }
         currentSection = trimmed.slice(1, -1);
         if (currentSection.startsWith('tool.')) {
           currentTool = { name: currentSection.slice(5) };

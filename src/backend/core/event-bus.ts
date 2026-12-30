@@ -84,6 +84,8 @@ export class EventBus {
     if (onceHandlers && onceHandlers.size > 0) {
       const toExecute = [...onceHandlers];
       onceHandlers.clear();
+      const count = this.listenerCount.get(event) || 0;
+      this.listenerCount.set(event, Math.max(0, count - toExecute.length));
       for (const handler of toExecute) {
         try {
           handler(data);

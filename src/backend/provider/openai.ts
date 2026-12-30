@@ -29,7 +29,7 @@ export class OpenAIProvider extends BaseProvider {
         tools: tools.length > 0 ? tools : undefined,
       });
 
-      let currentToolCall: { id: string; name: string; arguments: string } | null = null;
+      const toolCallsMap = new Map<number, { id: string; name: string; arguments: string }>();
 
       for await (const chunk of stream) {
         const delta = chunk.choices[0]?.delta;
@@ -42,51 +42,49 @@ export class OpenAIProvider extends BaseProvider {
 
         if (delta.tool_calls) {
           for (const toolCall of delta.tool_calls) {
-            if (toolCall.index !== undefined) {
-              if (toolCall.id && toolCall.function?.name) {
-                if (currentToolCall) {
-                  try {
-                    yield {
-                      type: 'tool_call',
-                      toolCall: {
-                        id: currentToolCall.id,
-                        name: currentToolCall.name,
-                        arguments: JSON.parse(currentToolCall.arguments || '{}'),
-                      },
-                    };
-                  } catch (e) {
-                    logger.error('Failed to parse tool arguments:', e);
-                  }
-                }
-                currentToolCall = {
-                  id: toolCall.id,
-                  name: toolCall.function.name,
-                  arguments: toolCall.function.arguments || '',
-                };
-              } else if (toolCall.function?.arguments != null && currentToolCall) {
-                currentToolCall.arguments += toolCall.function.arguments;
-              }
+            if (toolCall.index === undefined) continue;
+
+            let entry = toolCallsMap.get(toolCall.index);
+            if (!entry) {
+              entry = { id: '', name: '', arguments: '' };
+              toolCallsMap.set(toolCall.index, entry);
+            }
+
+            if (toolCall.id) entry.id = toolCall.id;
+            if (toolCall.function?.name) entry.name = toolCall.function.name;
+            if (toolCall.function?.arguments) entry.arguments += toolCall.function.arguments;
+          }
+        }
+
+        const finishReason = chunk.choices[0]?.finish_reason;
+
+        if (finishReason === 'tool_calls') {
+          for (const entry of toolCallsMap.values()) {
+            try {
+              yield {
+                type: 'tool_call',
+                toolCall: {
+                  id: entry.id,
+                  name: entry.name,
+                  arguments: JSON.parse(entry.arguments || '{}'),
+                },
+              };
+            } catch (e) {
+              logger.error('Failed to parse tool arguments:', e);
+              yield {
+                type: 'tool_call',
+                toolCall: {
+                  id: entry.id,
+                  name: entry.name,
+                  arguments: { raw: entry.arguments },
+                },
+              };
             }
           }
+          toolCallsMap.clear();
         }
 
-        if (chunk.choices[0]?.finish_reason === 'tool_calls' && currentToolCall) {
-          try {
-            yield {
-              type: 'tool_call',
-              toolCall: {
-                id: currentToolCall.id,
-                name: currentToolCall.name,
-                arguments: JSON.parse(currentToolCall.arguments || '{}'),
-              },
-            };
-          } catch (e) {
-            logger.error('Failed to parse tool arguments:', e);
-          }
-          currentToolCall = null;
-        }
-
-        if (chunk.choices[0]?.finish_reason === 'stop') {
+        if (finishReason === 'stop' || finishReason === 'length') {
           const usage = chunk.usage;
           if (usage) {
             yield {
@@ -99,6 +97,23 @@ export class OpenAIProvider extends BaseProvider {
             };
           } else {
             yield { type: 'done' };
+          }
+        }
+      }
+
+      if (toolCallsMap.size > 0) {
+        for (const entry of toolCallsMap.values()) {
+          try {
+            yield {
+              type: 'tool_call',
+              toolCall: {
+                id: entry.id,
+                name: entry.name,
+                arguments: JSON.parse(entry.arguments || '{}'),
+              },
+            };
+          } catch (e) {
+            logger.error('Failed to parse tool arguments:', e);
           }
         }
       }

@@ -50,7 +50,10 @@ export class ContextManager {
       const msgTokens = this.calculateMessageTokens([msg]);
 
       if (currentTokens + msgTokens > availableTokens) {
-        const summary = this.createSummary(nonSystemMessages.slice(0, i + 1));
+        const summary = this.createSummary(
+          nonSystemMessages.slice(0, i + 1),
+          Math.max(Math.floor(availableTokens / 2), 1000)
+        );
         keptMessages.unshift({
           id: 'compacted',
           role: 'system',
@@ -67,7 +70,7 @@ export class ContextManager {
     return [...systemMessages, ...keptMessages];
   }
 
-  private createSummary(messages: Message[]): string {
+  private createSummary(messages: Message[], maxChars: number = 2000): string {
     const userMessages = messages.filter(m => m.role === 'user');
     const assistantMessages = messages.filter(m => m.role === 'assistant');
 
@@ -81,7 +84,9 @@ export class ContextManager {
       parts.push(`Assistant provided: ${assistantMessages.map(m => m.content.slice(0, 100)).join('; ')}`);
     }
 
-    return parts.join('\n');
+    const summary = parts.join('\n');
+    if (summary.length <= maxChars) return summary;
+    return summary.slice(0, maxChars) + '\n...[summary truncated]';
   }
 
   truncateResponse(content: string, maxTokens: number): string {

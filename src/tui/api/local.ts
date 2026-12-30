@@ -1,6 +1,4 @@
 import { Agent } from '../../backend/agent/agent.js';
-import { SessionManager } from '../../backend/agent/session.js';
-import { ModeManager, AgentMode } from '../../backend/agent/modes.js';
 import {
   BackendAPI,
   SessionManagerAPI,
@@ -9,25 +7,48 @@ import {
   ModeManagerAPI,
   MemoryAPI,
   Session,
-  AgentEvent
+  AgentEvent,
+  AgentMode,
+  ToolApprovalHandler
 } from './types.js';
 import { AgentEvent as BackendAgentEvent } from '../../backend/core/types.js';
 
 export class LocalAdapter implements BackendAPI {
   private agent: Agent;
+  private approvalHandler: ToolApprovalHandler | null = null;
 
   constructor(agent: Agent) {
     this.agent = agent;
   }
 
+  setToolApprovalHandler(handler: ToolApprovalHandler): void {
+    this.approvalHandler = handler;
+  }
+
+  async approveTool(): Promise<void> {}
+
   async *run(input: string): AsyncGenerator<AgentEvent, void, unknown> {
     const generator = this.agent.run(input);
-    let result = generator.next();
+    let next = generator.next();
 
-    while (!(await result).done) {
-      const event = (await result).value as BackendAgentEvent;
-      yield this.mapEvent(event);
-      result = generator.next();
+    while (true) {
+      const { done, value } = await next;
+      if (done) return;
+
+      if (value.type === 'tool_approval' && value.toolCall) {
+        const approved = this.approvalHandler
+          ? await this.approvalHandler(value.toolCall)
+          : false;
+        yield this.mapEvent({ ...value, approved, requestId: undefined });
+        next = generator.next({
+          type: 'tool_approval',
+          toolCall: value.toolCall,
+          approved,
+        });
+      } else {
+        yield this.mapEvent(value);
+        next = generator.next();
+      }
     }
   }
 
@@ -39,7 +60,8 @@ export class LocalAdapter implements BackendAPI {
       toolResult: event.toolResult,
       error: event.error,
       approved: event.approved,
-      mode: event.mode
+      mode: event.mode,
+      requestId: event.requestId,
     };
   }
 

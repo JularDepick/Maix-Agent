@@ -143,6 +143,10 @@ export class HttpAdapter implements BackendAPI {
     return 'remote-backend';
   }
 
+  setToolApprovalHandler(): void {}
+
+  async approveTool(): Promise<void> {}
+
   getMemory(): MemoryAPI {
     return {
       saveSession: async (session: Session) => {

@@ -167,7 +167,7 @@ export class TaskQueue {
 
   complete(id: string, result: unknown): void {
     const task = this.tasks.get(id);
-    if (task && task.status === 'running') {
+    if (task && (task.status === 'running' || task.status === 'pending')) {
       task.status = 'completed';
       task.result = result;
       task.completedAt = Date.now();

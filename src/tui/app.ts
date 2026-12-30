@@ -56,6 +56,8 @@ export class TuiApp {
 
     this.autoSaveTimer = setInterval(() => this.autoSave(), 30000);
 
+    this.backend.setToolApprovalHandler(async (toolCall) => this.requestToolApproval(toolCall));
+
     term.on('key', (name: string) => this.handleKey(name));
 
     await this.waitForExit();
@@ -155,7 +157,7 @@ export class TuiApp {
           if (currentRow <= endRow) term.moveTo(1, currentRow);
         }
         term.colorHex(theme.dim);
-        term(`  [... ${lines.length - 5} more lines, Enter to expand]`);
+        term(`  [... ${lines.length - 5} more lines, Ctrl+X to expand]`);
         term.eraseLine();
         currentRow++;
       } else {
@@ -230,6 +232,7 @@ export class TuiApp {
       case 'CTRL_C':
         this.cleanup();
         process.exit(0);
+        break;
       case 'CTRL_L':
         term.clear();
         this.renderHeader();
@@ -255,6 +258,9 @@ export class TuiApp {
         break;
       case 'CTRL_M':
         this.cycleMode();
+        break;
+      case 'CTRL_X':
+        await this.toggleAllFold();
         break;
       default:
         if (name.length === 1) {
@@ -368,8 +374,10 @@ export class TuiApp {
           term(`\n[Thinking] ${event.content}`);
           term.colorHex(theme.assistantMsg);
         } else if (event.type === 'tool_approval' && event.toolCall) {
-          const approved = await this.requestToolApproval(event.toolCall);
-          // Note: For remote backends, tool approval is handled differently
+          if (event.requestId) {
+            const approved = await this.requestToolApproval(event.toolCall);
+            await this.backend.approveTool(event.requestId, approved);
+          }
         } else if (event.type === 'tool_call' && event.toolCall) {
           term.colorHex(theme.dim);
           term(`\n[Calling: ${event.toolCall.name}]`);
@@ -685,6 +693,39 @@ export class TuiApp {
     term('\n');
   }
 
+  private async toggleAllFold(): Promise<void> {
+    const sessions = this.backend.getSessionManager();
+    const session = await sessions.getCurrentSession();
+    if (!session) return;
+
+    const longMessages = session.messages.filter(msg =>
+      this.wrapText(msg.content, (Number(term.width) || 80) - 8).length > 50
+    );
+    if (longMessages.length === 0) return;
+
+    const anyFolded = longMessages.some(msg => this.foldedMessages.get(msg.id) !== false);
+    if (anyFolded) {
+      for (const msg of longMessages) {
+        this.foldedMessages.set(msg.id, false);
+      }
+    } else {
+      for (const msg of longMessages) {
+        this.foldedMessages.delete(msg.id);
+      }
+    }
+    await this.renderChatArea();
+    this.renderInput();
+  }
+
+  private countMessageRows(msg: { content: string; id: string }): number {
+    const width = Math.max(Number(term.width) || 80, 1);
+    const lines = this.wrapText(msg.content, width - 8);
+    if (lines.length > 50 && this.foldedMessages.get(msg.id) !== false) {
+      return 5 + 1 + 1;
+    }
+    return lines.length + 1;
+  }
+
   private async getChatLines(): Promise<number> {
     const sessions = this.backend.getSessionManager();
     const session = await sessions.getCurrentSession();
@@ -692,7 +733,7 @@ export class TuiApp {
 
     let lines = 0;
     for (const msg of session.messages) {
-      lines += Math.ceil(msg.content.length / ((Number(term.width) || 80) - 8)) + 2;
+      lines += this.countMessageRows(msg);
     }
     return lines;
   }

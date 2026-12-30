@@ -84,9 +84,13 @@ export class MemoryStore {
         session_id TEXT NOT NULL,
         role TEXT NOT NULL,
         content TEXT NOT NULL,
-        timestamp INTEGER NOT NULL
+        timestamp INTEGER NOT NULL,
+        tool_calls TEXT,
+        tool_result TEXT
       )
     `);
+
+    this.migrate();
 
     this.db.run(`
       CREATE TABLE IF NOT EXISTS identities (
@@ -137,6 +141,22 @@ export class MemoryStore {
     fs.writeFileSync(this.dbPath, Buffer.from(data));
   }
 
+  private migrate(): void {
+    if (!this.db) return;
+    const tables = this.db.exec('PRAGMA table_info(messages)');
+    if (tables.length === 0) return;
+    const columns = tables[0].values.map(row => row[1] as string);
+
+    if (!columns.includes('tool_calls')) {
+      this.db.run('ALTER TABLE messages ADD COLUMN tool_calls TEXT');
+      logger.info('Migrated messages table: added tool_calls column');
+    }
+    if (!columns.includes('tool_result')) {
+      this.db.run('ALTER TABLE messages ADD COLUMN tool_result TEXT');
+      logger.info('Migrated messages table: added tool_result column');
+    }
+  }
+
   private ensureInitialized(): void {
     if (!this.initialized || !this.db) {
       throw new Error('MemoryStore not initialized. Call init() first.');
@@ -152,11 +172,21 @@ export class MemoryStore {
       [session.id, session.name, session.createdAt, session.updatedAt, session.totalTokens, session.totalCost]
     );
 
+    this.db!.run('DELETE FROM messages WHERE session_id = ?', [session.id]);
+
     for (const msg of session.messages) {
       this.db!.run(
-        `INSERT OR REPLACE INTO messages (id, session_id, role, content, timestamp)
-         VALUES (?, ?, ?, ?, ?)`,
-        [msg.id, session.id, msg.role, msg.content, msg.timestamp]
+        `INSERT OR REPLACE INTO messages (id, session_id, role, content, timestamp, tool_calls, tool_result)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        [
+          msg.id,
+          session.id,
+          msg.role,
+          msg.content,
+          msg.timestamp,
+          msg.toolCalls ? JSON.stringify(msg.toolCalls) : null,
+          msg.toolResult ? JSON.stringify(msg.toolResult) : null,
+        ]
       );
     }
 
@@ -192,6 +222,8 @@ export class MemoryStore {
         role: row[2] as 'user' | 'assistant' | 'system' | 'tool',
         content: row[3] as string,
         timestamp: row[4] as number,
+        toolCalls: row[5] ? JSON.parse(row[5] as string) : undefined,
+        toolResult: row[6] ? JSON.parse(row[6] as string) : undefined,
       }));
     }
 

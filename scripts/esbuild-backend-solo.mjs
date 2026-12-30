@@ -31,7 +31,7 @@ const fixTerminalKitPlugin = {
 };
 
 await esbuild.build({
-  entryPoints: [path.join(srcDir, 'backend', 'agent', 'agent.ts')],
+  entryPoints: [path.join(srcDir, 'backend', 'server.ts')],
   bundle: true,
   outfile: path.join(outDir, 'index.mjs'),
   platform: 'node',
